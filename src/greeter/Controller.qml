@@ -15,7 +15,7 @@ Singleton {
 
     readonly property bool previewMode: Quickshell.env("MAVERNIX_GREETER_PREVIEW") === "1"
     readonly property bool hasService: !previewMode && (Quickshell.env("GREETD_SOCK") ?? "") !== ""
-    property var auth: Auth.initial(hasService)
+    property var auth: Auth.initial(hasService || previewMode)
     property var baseTheme: Theme.defaults()
     property int scheduleMinute: {
         const d = new Date()
@@ -145,12 +145,16 @@ Singleton {
 
     function powerAction(action) {
         log(`power action=${action}`)
+        if (previewMode)
+            return
         powerProblem = ""
         powerProc.action = action
         powerProc.running = true
     }
 
     function helperRun(args) {
+        if (previewMode)
+            return
         const p = oneShot.createObject(root, { command: [helper].concat(args) })
         p.running = true
     }
@@ -335,6 +339,17 @@ Singleton {
     property bool bridgeUp: false
 
     function tell(op) {
+        if (previewMode) {
+            if (op.op === "create") {
+                Qt.callLater(() => heard({ ev: "message", kind: "secret", text: "Password:" }))
+            } else if (op.op === "respond") {
+                Qt.callLater(() => {
+                    heard({ ev: "message", kind: "info", text: qsTr("Preview mode — sign-in is disabled.") })
+                    heard({ ev: "message", kind: "secret", text: "Password:" })
+                })
+            }
+            return
+        }
         if (!bridgeUp) {
             pending.push(op)
             bridge.running = true

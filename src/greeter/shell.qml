@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Window
 import Quickshell
 
 ShellRoot {
@@ -26,15 +25,17 @@ ShellRoot {
         }
     }
 
-    Loader {
-        active: shell.previewMode
-        sourceComponent: Window {
-            width: 1120
-            height: 680
+    Variants {
+        model: shell.previewMode ? [1] : []
+        FloatingWindow {
+            id: previewWin
+            implicitWidth: 1120
+            implicitHeight: 680
+            minimumSize: Qt.size(800, 500)
             visible: true
             title: qsTr("Login Screen Preview")
             color: "black"
-            onClosing: Qt.quit()
+            onClosed: Qt.quit()
 
             Background {
                 anchors.fill: parent
@@ -45,7 +46,6 @@ ShellRoot {
             Stage {
                 anchors.fill: parent
                 focus: true
-                Keys.onEscapePressed: Qt.quit()
             }
 
             Rectangle {
@@ -53,7 +53,7 @@ ShellRoot {
                 anchors.left: parent.left
                 anchors.margins: 12
                 radius: 6
-                color: "#88000000"
+                color: closeArea.containsMouse ? "#b0000000" : "#88000000"
                 width: previewHint.implicitWidth + 18
                 height: previewHint.implicitHeight + 10
 
@@ -64,6 +64,14 @@ ShellRoot {
                     color: "#e6ffffff"
                     font.family: Controller.theme.fonts.family
                     font.pixelSize: 12
+                }
+
+                MouseArea {
+                    id: closeArea
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Qt.quit()
                 }
             }
         }

@@ -121,10 +121,16 @@ FocusScope {
     Keys.onEnterPressed: if (!chosen) choose(current)
     Keys.onSpacePressed: if (!chosen) choose(current)
     Keys.onEscapePressed: {
-        if (chosen && listing && entries.length > 1)
+        if (Controller.previewMode) {
+            if (chosen && listing && entries.length > 1)
+                Controller.back()
+            else
+                Qt.quit()
+        } else if (chosen && listing && entries.length > 1) {
             Controller.back()
-        else
+        } else {
             Controller.dispatch({ type: "restart" })
+        }
     }
 
     Connections {
