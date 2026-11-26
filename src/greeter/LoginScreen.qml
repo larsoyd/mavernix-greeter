@@ -11,6 +11,9 @@ PanelWindow {
     readonly property bool instantFadeIn: Quickshell.env("MAVERNIX_GREETER_NO_FADE") === "1"
                                        || (theme.animation.fade_in_ms ?? 240) <= 0
     property bool entered: false
+    readonly property bool leaving: Controller.phase === "leaving"
+                                    || Controller.phase === "launching"
+                                    || Controller.phase === "launched"
 
     anchors { left: true; right: true; top: true; bottom: true }
     exclusionMode: ExclusionMode.Ignore
@@ -68,6 +71,15 @@ PanelWindow {
         anchors.fill: parent
         color: "black"
         opacity: win.instantFadeIn ? 0 : 1
+
+        // keep the pointer hidden while dipping to black and holding until compositor shutdown
+        MouseArea {
+            anchors.fill: parent
+            visible: win.leaving
+            hoverEnabled: true
+            acceptedButtons: Qt.AllButtons
+            cursorShape: Qt.BlankCursor
+        }
     }
 
     ParallelAnimation {
@@ -121,6 +133,8 @@ PanelWindow {
                 duration: win.theme.animation.fade_ms
                 easing.type: Easing.InOutQuad
             }
+            // let every 60 Hz output present pure black before starting the session
+            PauseAnimation { duration: 35 }
         }
         onFinished: if (win.main) Controller.dispatch({ type: "faded" })
     }

@@ -190,6 +190,12 @@ Singleton {
     }
 
     Timer {
+        id: launchedQuit
+        interval: 2000
+        onTriggered: Qt.quit()
+    }
+
+    Timer {
         id: retryTimer
         onTriggered: root.dispatch({ type: "retry" })
     }
@@ -392,7 +398,11 @@ Singleton {
             if (statusFile.path)
                 statusFile.setText("launched\n")
             dispatch({ type: "launched" })
-            Qt.quit()
+            // hold the black curtain mapped until run-greeter stops the compositor
+            if (statusFile.path)
+                launchedQuit.restart()
+            else
+                Qt.quit()
             break
         case "lost":
             log("greetd connection lost")

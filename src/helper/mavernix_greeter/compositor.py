@@ -8,7 +8,6 @@ POSITION = re.compile(r"-?\d{1,5},-?\d{1,5}")
 TRANSFORMS = {"normal", "90", "180", "270", "flipped", "flipped-90", "flipped-180", "flipped-270"}
 CURSOR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_. -]{0,63}")
 XKB = re.compile(r"[A-Za-z0-9_,:()+-]{0,128}")
-COLOR = re.compile(r"#[0-9a-fA-F]{8}")
 XKB_KEYS = {"layout": "XkbLayout", "model": "XkbModel", "variant": "XkbVariant", "options": "XkbOptions"}
 ALLOWED_SWITCH_OPTIONS = {"grp:ctrl_space_toggle", "grp:alt_shift_toggle", "grp:caps_toggle"}
 ACCEL_PROFILES = {"adaptive", "flat"}
@@ -64,7 +63,6 @@ def input_lines(theme):
 
 
 def wayfire_ini(theme, keyboard, client):
-    bg = section(theme, "background").get("color2")
     cursor = section(theme, "cursor")
     size = cursor.get("size")
     display = section(theme, "display")
@@ -72,7 +70,7 @@ def wayfire_ini(theme, keyboard, client):
     has_idle = type(dpms) is int and 30 <= dpms <= 7200
     plugins = ["autostart"] + (["idle"] if has_idle else [])
     out = ["[core]", f"plugins = {' '.join(plugins)}", "xwayland = false", "exit = none", "close_top_view = none",
-           "background_color = \\" + (bg if isinstance(bg, str) and COLOR.fullmatch(bg) else "#000000ff"),
+           "background_color = 0.000 0.000 0.000 1.000",
            "", "[workarounds]", "discard_command_output = false",
            "", "[autostart]", "autostart_wf_shell = false", f"greeter = {client}",
            "", "[input]", f"cursor_size = {size if type(size) is int and 8 <= size <= 256 else 24}"]

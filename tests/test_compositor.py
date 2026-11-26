@@ -60,11 +60,11 @@ class Ini(unittest.TestCase):
         c = self.build(keyboard={"layout": "us\n[core]"})
         self.assertNotIn("xkb_layout", c["input"])
 
-    def test_background_colour_is_qt_free_rgba(self):
+    def test_background_colour_is_pure_black(self):
         c = self.build({"background": {"color2": "#10203040"}})
-        self.assertEqual(c["core"]["background_color"], "\\#10203040")
+        self.assertEqual(c["core"]["background_color"], "0.000 0.000 0.000 1.000")
         c = self.build({"background": {"color2": "nope"}})
-        self.assertEqual(c["core"]["background_color"], "\\#000000ff")
+        self.assertEqual(c["core"]["background_color"], "0.000 0.000 0.000 1.000")
 
     def test_idle_dpms_loads_idle_plugin_and_validates_range(self):
         c = self.build({"display": {"idle_dpms_seconds": 300}})

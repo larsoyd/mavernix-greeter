@@ -17,8 +17,15 @@ log() { printf '[greeter-session] %s\n' "$*" >&2; }
 
 # the text login needs the terminal back, so keep it on 3 and 4
 exec 3>&1 4>&2
+hide_vt_cursor() {
+  [[ -t 3 ]] && printf '\033[?25l\033[?1c\033[2J\033[H' >&3 2>/dev/null || true
+}
+restore_vt_cursor() {
+  [[ -t 3 ]] && printf '\033[?0c\033[?25h' >&3 2>/dev/null || true
+}
 fall_back() {
   log "result=fallback reason=$1"
+  restore_vt_cursor
   exec 1>&3 2>&4 3>&- 4>&-
   exec "$fallback"
 }
@@ -30,6 +37,8 @@ if [[ -t 1 ]]; then
     exec >/dev/null 2>&1
   fi
 fi
+
+hide_vt_cursor
 
 [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -O $XDG_RUNTIME_DIR ]] || fall_back no_runtime_dir
 run=$XDG_RUNTIME_DIR/mavernix-greeter
@@ -152,7 +161,10 @@ while :; do
   run_compositor
   log "compositor_exit=$rc status=$status ms=$(( ($(date +%s%N) - started) / 1000000 )) try=$n"
   [[ $status == launched || $status == shown ]] && echo 0 > "$tries_file" 2>/dev/null
-  [[ $status == launched ]] && exit 0
+  if [[ $status == launched ]]; then
+    hide_vt_cursor
+    exit 0
+  fi
   (( stopping )) && exit 0
   why=''
   case $status in

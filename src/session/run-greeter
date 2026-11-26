@@ -6,6 +6,7 @@ share=${MAVERNIX_GREETER_DATADIR:-/usr/share/mavernix-greeter}
 status=${MAVERNIX_GREETER_STATUS:?}
 wf=${MAVERNIX_GREETER_WAYFIRE_PID:?}
 tries=${MAVERNIX_GREETER_TRIES:-3}
+greeter_cmd=${MAVERNIX_GREETER_QS:-qs}
 
 log() { printf '[run-greeter] %s\n' "$*" >&2; }
 
@@ -24,9 +25,26 @@ alive() { [[ $(cat "/proc/$wf/comm" 2>/dev/null) == "${MAVERNIX_GREETER_COMPOSIT
 for (( i = 1; i <= tries; i++ )); do
   alive || { log "result=compositor_gone try=$i"; exit 0; }
   : > "$status"
-  qs -p "$share/greeter"
+  "$greeter_cmd" -p "$share/greeter" &
+  qs_pid=$!
+  launched=0
+  while kill -0 "$qs_pid" 2>/dev/null; do
+    if [[ $(cat "$status" 2>/dev/null) == launched ]]; then
+      launched=1
+      log "result=launched try=$i"
+      stop_compositor
+      for (( w = 0; w < 100; w++ )); do
+        kill -0 "$qs_pid" 2>/dev/null || break
+        alive || break
+        sleep 0.02
+      done
+      exit 0
+    fi
+    sleep 0.015
+  done
+  wait "$qs_pid"
   rc=$?
-  if [[ $(cat "$status" 2>/dev/null) == launched ]]; then
+  if (( launched )) || [[ $(cat "$status" 2>/dev/null) == launched ]]; then
     log "result=launched try=$i rc=$rc"
     stop_compositor
     exit 0
