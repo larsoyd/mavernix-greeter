@@ -198,21 +198,53 @@ FocusScope {
 
     }
 
-    ShadowText {
-        id: messageText
+    Text {
+        id: messageProbe
+        visible: false
+        text: stage.message()
+        font.family: stage.theme.fonts.family
+        font.pixelSize: stage.theme.fonts.label_size
+    }
+
+    Row {
+        id: messageRow
         x: Math.round((stage.width - width) / 2)
         y: stage.chosenBox.message ? stage.chosenBox.message.y : entry.y + entry.height + 14
-        width: 360
-        theme: stage.theme
-        text: stage.message()
-        visible: text !== "" && stage.chosen
-        horizontalAlignment: Text.AlignHCenter
-        wrapMode: Text.WordWrap
-        font.pixelSize: stage.theme.fonts.label_size
-        color: Controller.auth.phase === "error" || Controller.auth.phase === "unavailable"
-               || (Controller.auth.notes.length && Controller.auth.notes[Controller.auth.notes.length - 1].error)
-               ? (Theme.color(stage.theme.colors.error) ?? "pink") : (Theme.color(stage.theme.colors.message) ?? "white")
-        shadowY: 1
+        spacing: 8
+        visible: messageText.visible
+
+        // pulsing indicator while PAM waits for a security key touch
+        Rectangle {
+            id: touchPulse
+            visible: Controller.auth.phase === "info" && !Controller.auth.notes.some(n => n.error)
+            width: 8
+            height: 8
+            radius: 4
+            anchors.verticalCenter: parent.verticalCenter
+            color: Theme.color(stage.theme.colors.focus) ?? "#4a95e4"
+
+            SequentialAnimation on opacity {
+                running: touchPulse.visible
+                loops: Animation.Infinite
+                NumberAnimation { from: 0.35; to: 1.0; duration: 700; easing.type: Easing.InOutSine }
+                NumberAnimation { from: 1.0; to: 0.35; duration: 700; easing.type: Easing.InOutSine }
+            }
+        }
+
+        ShadowText {
+            id: messageText
+            width: Math.min(360, Math.max(1, Math.ceil(messageProbe.implicitWidth) + 2))
+            theme: stage.theme
+            text: stage.message()
+            visible: text !== "" && stage.chosen
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
+            font.pixelSize: stage.theme.fonts.label_size
+            color: Controller.auth.phase === "error" || Controller.auth.phase === "unavailable"
+                   || (Controller.auth.notes.length && Controller.auth.notes[Controller.auth.notes.length - 1].error)
+                   ? (Theme.color(stage.theme.colors.error) ?? "pink") : (Theme.color(stage.theme.colors.message) ?? "white")
+            shadowY: 1
+        }
     }
 
     SessionChooser {
@@ -228,12 +260,13 @@ FocusScope {
         y: stage.box.bar.y
     }
 
-    Clock {
+    StatusBar {
         id: clock
         x: stage.box.clock.x
         y: stage.box.clock.y + Math.round((stage.box.clock.h - height) / 2)
         width: implicitWidth
         height: implicitHeight
         theme: stage.theme
+        statusInfo: Controller.statusInfo
     }
 }

@@ -9,3 +9,7 @@ show_list = true
 [sessions]
 # desktop entry id chosen when nobody logged in before
 default = "mavernix"
+
+[power]
+# false hides Sleep, Restart and Shut Down on the login screen
+show_buttons = true

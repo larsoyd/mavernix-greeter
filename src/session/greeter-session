@@ -122,12 +122,15 @@ run_compositor() {
       seen=$(cat "$run/status" 2>/dev/null)
       if [[ $seen == shown || $seen == launched ]]; then
         shown=1
+        break
       elif (( SECONDS - t0 >= show_wait )) && console_active; then
         log "compositor_try=$n result=not_shown waited_s=$show_wait"
         stop_compositor
       fi
+    elif (( stopping )); then
+      break
     fi
-    sleep 0.2
+    sleep 0.05
   done
   wait "$wf" 2>/dev/null
   rc=$?

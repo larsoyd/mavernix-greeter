@@ -144,6 +144,28 @@ class Import(unittest.TestCase):
         (self.inbox / "snapshot/background.jpg").unlink()
         self.assertIn("background", self.run_import().problem)
 
+    def test_schedule_day_and_night_backgrounds_validated(self):
+        theme = {
+            **THEME,
+            "schedule": {
+                "enabled": True, "day_from": "07:00", "night_from": "19:00",
+                "day": {"background": {"image": "background_day.jpg"}},
+                "night": {"background": {"image": "background_night.png"}},
+            },
+        }
+        snapshot(self.inbox, {
+            "theme.json": json.dumps(theme).encode(),
+            "background_day.jpg": JPG,
+            "background_night.png": PNG,
+        })
+        r = self.run_import()
+        self.assertEqual(r.problem, "", r)
+        self.assertEqual((self.installed() / "background_day.jpg").read_bytes(), JPG)
+        self.assertEqual((self.installed() / "background_night.png").read_bytes(), PNG)
+
+        (self.inbox / "snapshot/background_night.png").unlink()
+        self.assertIn("schedule night background", self.run_import().problem)
+
     def test_size_limits(self):
         snapshot(self.inbox, {"accounts/big.png": PNG + b"\0" * (sync.LIMITS["accounts"] + 1)})
         r = self.run_import()

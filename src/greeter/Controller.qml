@@ -13,10 +13,19 @@ Singleton {
     readonly property string themeDir: Quickshell.env("MAVERNIX_GREETER_THEME_DIR") || "/usr/share/mavernix-greeter/themes/neutral"
     readonly property int watchdogMs: Number(Quickshell.env("MAVERNIX_GREETER_WATCHDOG_MS")) || 30000
 
-    readonly property bool hasService: (Quickshell.env("GREETD_SOCK") ?? "") !== ""
+    readonly property bool previewMode: Quickshell.env("MAVERNIX_GREETER_PREVIEW") === "1"
+    readonly property bool hasService: !previewMode && (Quickshell.env("GREETD_SOCK") ?? "") !== ""
     property var auth: Auth.initial(hasService)
-    property var theme: Theme.defaults()
+    property var baseTheme: Theme.defaults()
+    property int scheduleMinute: {
+        const d = new Date()
+        return d.getHours() * 60 + d.getMinutes()
+    }
+    readonly property var theme: Theme.resolveForTime(baseTheme, scheduleMinute)
     property bool themeReady: false
+    property var statusInfo: ({ hostname: "", os_name: "", kernel: "", layouts: [],
+                                battery: { present: false, percentage: 0, charging: false }, caps_lock: false })
+    property bool capsLock: false
     property var users: []
     property bool showList: true
     property var sessions: []
@@ -76,7 +85,7 @@ Singleton {
         case "unfade": fadeIn(); break
         case "launch":
             log(`launch session=${sessionId}`)
-            tell({ op: "start", cmd: effect.cmd, env: effect.env })
+            tell({ op: "start", cmd: effect.cmd, env: launchEnv(effect.env) })
             break
         case "remember": helperRun(["remember", effect.user, effect.session]); break
         case "retry_later":
@@ -85,6 +94,20 @@ Singleton {
             retryTimer.restart()
             break
         }
+    }
+
+    function launchEnv(baseEnv) {
+        const extra = [
+            "MAVERNIX_GREETER=1",
+            "MAVERNIX_GREETER_THEME_ID=" + (theme.id || "neutral"),
+            "MAVERNIX_GREETER_HANDOFF=" + ((theme.handoff && theme.handoff.style) || "choreographed")
+        ]
+        return (baseEnv || []).concat(extra)
+    }
+
+    function refreshCapsLock() {
+        if (!capsProc.running)
+            capsProc.running = true
     }
 
     function markShown() {
@@ -189,13 +212,62 @@ Singleton {
         printErrors: false
         onLoaded: {
             const r = Theme.load(text())
-            root.theme = r.theme
+            root.baseTheme = r.theme
             root.themeReady = true
             root.log(`theme id=${r.theme.id} problem=${r.problem || "none"}`)
         }
         onLoadFailed: error => {
             root.themeReady = true
             root.log(`theme id=neutral problem=missing error=${error}`)
+        }
+    }
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: true
+        onTriggered: {
+            const d = new Date()
+            root.scheduleMinute = d.getHours() * 60 + d.getMinutes()
+        }
+    }
+
+    Process {
+        id: statusProc
+        command: [root.helper, "status", "--theme-dir", root.themeDir]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const s = JSON.parse(text)
+                    if (s && typeof s === "object") {
+                        root.statusInfo = s
+                        if (typeof s.caps_lock === "boolean")
+                            root.capsLock = s.caps_lock
+                    }
+                } catch (e) {}
+            }
+        }
+    }
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: true
+        onTriggered: if (!statusProc.running) statusProc.running = true
+    }
+
+    Process {
+        id: capsProc
+        command: [root.helper, "caps-lock"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const c = JSON.parse(text)
+                    if (c && typeof c.caps_lock === "boolean")
+                        root.capsLock = c.caps_lock
+                } catch (e) {}
+            }
         }
     }
 
@@ -317,7 +389,7 @@ Singleton {
     Process {
         id: bridge
         command: [root.helper, "bridge"]
-        running: true
+        running: !root.previewMode
         stdinEnabled: true
         stdout: SplitParser {
             onRead: line => {

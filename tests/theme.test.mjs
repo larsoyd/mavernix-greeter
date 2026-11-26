@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const src = readFileSync(new URL("../src/greeter/Theme.js", import.meta.url), "utf8");
-const T = new Function(src + "\nreturn { defaults, merge, color, load, SCHEMA, VERSION };")();
+const T = new Function(src + "\nreturn { defaults, merge, color, load, resolveForTime, isNight, SCHEMA, VERSION };")();
 
 test("colours are rrggbbaa and become qt aarrggbb", () => {
   assert.equal(T.color("#11223344"), "#44112233");
@@ -74,4 +74,32 @@ test("numbers are clamped to sane ranges", () => {
   assert.deepEqual(r.theme.animation.shake.swings, [200, 3]);
   assert.ok(r.theme.animation.shake.swing_ms >= 10);
   assert.ok(r.theme.animation.shake.amplitude <= 200);
+});
+
+test("blur, handoff style and dark menu defaults are checked", () => {
+  const r = T.load(JSON.stringify({
+    schema: T.SCHEMA, version: T.VERSION, appearance: "dark",
+    background: { blur: 999 }, handoff: { style: "bogus" }
+  }));
+  assert.equal(r.theme.background.blur, 64);
+  assert.equal(r.theme.handoff.style, "choreographed");
+  assert.equal(r.theme.colors.menu_bg, "#2c2c2ef0");
+  assert.equal(r.theme.colors.menu_text, "#f2f2f2ff");
+});
+
+test("schedule resolves day and night variants across midnight", () => {
+  const r = T.load(JSON.stringify({
+    schema: T.SCHEMA, version: T.VERSION, id: "sea-lion",
+    background: { image: "background.jpg", veil: "#00000026" },
+    schedule: {
+      enabled: true, day_from: "07:00", night_from: "19:00",
+      day: { id: "sea-lion", appearance: "light", background: { image: "background_day.jpg", veil: "#00000026" } },
+      night: { id: "sea-lion-dark", appearance: "dark", background: { image: "background_night.jpg", veil: "#00000040" } }
+    }
+  }));
+  assert.equal(T.resolveForTime(r.theme, 10 * 60).id, "sea-lion");
+  assert.equal(T.resolveForTime(r.theme, 10 * 60).background.image, "background_day.jpg");
+  assert.equal(T.resolveForTime(r.theme, 22 * 60).id, "sea-lion-dark");
+  assert.equal(T.resolveForTime(r.theme, 22 * 60).background.image, "background_night.jpg");
+  assert.equal(T.resolveForTime(r.theme, 3 * 60).id, "sea-lion-dark");
 });

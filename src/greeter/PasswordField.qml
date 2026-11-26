@@ -92,7 +92,7 @@ FocusScope {
         id: input
         anchors.fill: parent
         anchors.leftMargin: 5
-        anchors.rightMargin: (go.visible || badge.visible || busy.running) ? 30 : 10
+        anchors.rightMargin: (go.visible || badge.visible || busy.running ? 30 : 10) + (capsBadge.visible ? 20 : 0)
         anchors.topMargin: 3
         anchors.bottomMargin: 3
         verticalAlignment: TextInput.AlignVCenter
@@ -110,6 +110,32 @@ FocusScope {
         inputMethodHints: box.secret ? (Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText) : Qt.ImhNone
         onAccepted: box.accept()
         onTextEdited: if (!box.asking && box.phase === "error") Controller.dispatch({ type: "retry" })
+        Keys.onPressed: event => {
+            if (event.key === Qt.Key_CapsLock)
+                Controller.refreshCapsLock()
+        }
+    }
+
+    Rectangle {
+        id: capsBadge
+        visible: box.secret && Controller.capsLock
+        width: 16
+        height: 16
+        radius: 3
+        anchors.right: parent.right
+        anchors.rightMargin: (go.visible || badge.visible || busy.running) ? 28 : 8
+        anchors.verticalCenter: parent.verticalCenter
+        color: "#22000000"
+        border.width: 1
+        border.color: "#44000000"
+
+        Text {
+            anchors.centerIn: parent
+            text: "⇪"
+            color: "#555555"
+            font.pixelSize: 11
+            font.bold: true
+        }
     }
 
     Item {

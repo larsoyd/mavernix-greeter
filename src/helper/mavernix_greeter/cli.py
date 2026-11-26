@@ -3,6 +3,7 @@ import json
 import os
 import pwd
 import re
+import socket
 import subprocess
 import sys
 import tempfile
@@ -21,7 +22,11 @@ SESSION_WRAPPER = "/usr/lib/mavernix-greeter/session-wrap"
 KEYMAP = "/etc/X11/xorg.conf.d/00-keyboard.conf"
 NAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
 POWER = {"poweroff": "PowerOff", "reboot": "Reboot", "suspend": "Suspend"}
-DEFAULTS = {"users": {"hidden": [], "show_list": True}, "sessions": {"default": "mavernix"}}
+DEFAULTS = {
+    "users": {"hidden": [], "show_list": True},
+    "sessions": {"default": "mavernix"},
+    "power": {"show_buttons": True},
+}
 
 
 def load_config(path):
@@ -89,6 +94,62 @@ def power_caps(query=busctl_can):
     return caps
 
 
+def battery_info(root="/sys/class/power_supply"):
+    best = None
+    try:
+        entries = sorted(Path(root).iterdir())
+    except OSError:
+        return {"present": False, "percentage": 0, "charging": False}
+    for entry in entries:
+        try:
+            if (entry / "type").read_text().strip() != "Battery":
+                continue
+            cap = int((entry / "capacity").read_text().strip())
+            status = (entry / "status").read_text().strip()
+            best = {"present": True, "percentage": max(0, min(100, cap)), "charging": status in ("Charging", "Full")}
+            break
+        except (OSError, ValueError):
+            continue
+    return best or {"present": False, "percentage": 0, "charging": False}
+
+
+def caps_lock_on(root="/sys/class/leds"):
+    try:
+        for entry in sorted(Path(root).glob("*::capslock")):
+            try:
+                if (entry / "brightness").read_text().strip() == "1":
+                    return True
+            except OSError:
+                continue
+    except OSError:
+        pass
+    return False
+
+
+def os_pretty_name(path="/etc/os-release"):
+    try:
+        for line in Path(path).read_text().splitlines():
+            if line.startswith("PRETTY_NAME="):
+                return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return "Linux"
+
+
+def system_status(theme_dir=None):
+    theme = read_theme(theme_dir) if theme_dir else {}
+    kb = compositor.pick_keyboard(theme, compositor.system_keyboard(KEYMAP))
+    layouts = [x.strip() for x in kb.get("layout", "").split(",") if x.strip()]
+    return {
+        "hostname": socket.gethostname(),
+        "os_name": os_pretty_name(),
+        "kernel": os.uname().release,
+        "layouts": layouts,
+        "battery": battery_info(),
+        "caps_lock": caps_lock_on(),
+    }
+
+
 def read_theme(theme_dir):
     try:
         data = json.loads((Path(theme_dir) / "theme.json").read_text())
@@ -124,6 +185,9 @@ def main(argv=None):
     d.add_argument("--theme-dir", required=True)
     sub.add_parser("default-session")
     sub.add_parser("bridge")
+    st = sub.add_parser("status")
+    st.add_argument("--theme-dir", default="")
+    sub.add_parser("caps-lock")
     f = sub.add_parser("fontconfig")
     f.add_argument("--theme-dir", required=True)
     f.add_argument("--cache", required=True)
@@ -164,7 +228,11 @@ def main(argv=None):
         print(" ".join(found[0]["cmd"]))
         return 0
     elif args.cmd == "power-caps":
-        out = power_caps()
+        out = power_caps() if conf["power"]["show_buttons"] else {"poweroff": False, "reboot": False, "suspend": False}
+    elif args.cmd == "status":
+        out = system_status(args.theme_dir or None)
+    elif args.cmd == "caps-lock":
+        out = {"caps_lock": caps_lock_on()}
     elif args.cmd == "remember":
         remember(args.state, args.user, args.session)
         out = {"ok": True}

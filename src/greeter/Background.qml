@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import QtQuick.Shapes
 import "Theme.js" as Theme
 
@@ -12,6 +13,8 @@ Item {
     readonly property real cy: height * look.center_y
     readonly property real rx: Math.max(1, width * look.radius_x)
     readonly property real ys: Math.max(0.01, height * look.radius_y / rx)
+    readonly property bool ready: !look.image || img.status === Image.Ready || img.status === Image.Error
+    readonly property int blurPx: look.blur ?? 0
 
     clip: true
 
@@ -40,8 +43,9 @@ Item {
     }
 
     Image {
+        id: img
         anchors.fill: parent
-        visible: status === Image.Ready
+        visible: status === Image.Ready && bg.blurPx <= 0
         source: bg.look.image ? "file://" + bg.themeDir + "/" + bg.look.image : ""
         fillMode: bg.look.fit === "contain" ? Image.PreserveAspectFit
                 : bg.look.fit === "stretch" ? Image.Stretch : Image.PreserveAspectCrop
@@ -49,6 +53,16 @@ Item {
         cache: false
         sourceSize.width: width
         onStatusChanged: if (status === Image.Error) console.info("[greeter] background problem=unreadable")
+    }
+
+    MultiEffect {
+        anchors.fill: parent
+        visible: img.status === Image.Ready && bg.blurPx > 0
+        source: img
+        blurEnabled: true
+        blurMax: 64
+        blur: Math.min(1.0, bg.blurPx / 64.0)
+        autoPaddingEnabled: false
     }
 
     Rectangle {

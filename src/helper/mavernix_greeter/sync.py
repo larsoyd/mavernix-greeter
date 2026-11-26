@@ -16,7 +16,7 @@ MAX_ENTRIES = 8000
 NAME = r"[A-Za-z0-9_][A-Za-z0-9_.+@ -]{0,95}"
 RULES = [
     ("theme", re.compile(r"theme\.json"), "json"),
-    ("background", re.compile(r"background\.(?:png|jpe?g|webp)"), "image"),
+    ("background", re.compile(r"background(?:_(?:day|night))?\.(?:png|jpe?g|webp)"), "image"),
     ("accounts", re.compile(rf"accounts/{NAME}\.(?:png|jpe?g)"), "image"),
     ("fonts", re.compile(rf"fonts/{NAME}\.(?:ttf|otf|ttc|dfont)"), "font"),
     ("index", re.compile(rf"cursors/{NAME}/index\.theme"), "text"),
@@ -85,6 +85,14 @@ def check_theme(files):
     image = theme.get("background", {}).get("image") if isinstance(theme.get("background"), dict) else None
     if image and image not in files:
         return None, f"background {image!r} missing"
+    sched = theme.get("schedule")
+    if isinstance(sched, dict):
+        for slot in ("day", "night"):
+            var = sched.get(slot)
+            bg = var.get("background") if isinstance(var, dict) else None
+            vimg = bg.get("image") if isinstance(bg, dict) else None
+            if vimg and vimg not in files:
+                return None, f"schedule {slot} background {vimg!r} missing"
     return theme, ""
 
 

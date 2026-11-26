@@ -10,6 +10,9 @@ CURSOR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_. -]{0,63}")
 XKB = re.compile(r"[A-Za-z0-9_,:()+-]{0,128}")
 COLOR = re.compile(r"#[0-9a-fA-F]{8}")
 XKB_KEYS = {"layout": "XkbLayout", "model": "XkbModel", "variant": "XkbVariant", "options": "XkbOptions"}
+ALLOWED_SWITCH_OPTIONS = {"grp:ctrl_space_toggle", "grp:alt_shift_toggle", "grp:caps_toggle"}
+ACCEL_PROFILES = {"adaptive", "flat"}
+CLICK_METHODS = {"clickfinger", "button-areas"}
 
 
 def section(obj, key):
@@ -31,11 +34,44 @@ def output_lines(o):
     return lines
 
 
+def input_lines(theme):
+    inp = section(theme, "input")
+    lines = []
+    for key in ("mouse_cursor_speed", "touchpad_cursor_speed"):
+        v = inp.get(key)
+        if type(v) in (int, float) and -1 <= v <= 1:
+            lines.append(f"{key} = {v:g}")
+    ms = inp.get("mouse_scroll_speed")
+    if type(ms) in (int, float) and 0 < ms <= 20:
+        lines.append(f"mouse_scroll_speed = {ms:g}")
+    for key in ("mouse_accel_profile", "touchpad_accel_profile"):
+        v = inp.get(key)
+        if v in ACCEL_PROFILES:
+            lines.append(f"{key} = {v}")
+    if inp.get("click_method") in CLICK_METHODS:
+        lines.append(f"click_method = {inp['click_method']}")
+    for key in ("tap_to_click", "natural_scroll", "mouse_natural_scroll", "left_handed_mode"):
+        v = inp.get(key)
+        if isinstance(v, bool):
+            lines.append(f"{key} = {'true' if v else 'false'}")
+    delay = inp.get("kb_repeat_delay")
+    if type(delay) is int and 100 <= delay <= 2000:
+        lines.append(f"kb_repeat_delay = {delay}")
+    rate = inp.get("kb_repeat_rate")
+    if type(rate) is int and 1 <= rate <= 100:
+        lines.append(f"kb_repeat_rate = {rate}")
+    return lines
+
+
 def wayfire_ini(theme, keyboard, client):
     bg = section(theme, "background").get("color2")
     cursor = section(theme, "cursor")
     size = cursor.get("size")
-    out = ["[core]", "plugins = autostart", "xwayland = false", "exit = none", "close_top_view = none",
+    display = section(theme, "display")
+    dpms = display.get("idle_dpms_seconds")
+    has_idle = type(dpms) is int and 30 <= dpms <= 7200
+    plugins = ["autostart"] + (["idle"] if has_idle else [])
+    out = ["[core]", f"plugins = {' '.join(plugins)}", "xwayland = false", "exit = none", "close_top_view = none",
            "background_color = \\" + (bg if isinstance(bg, str) and COLOR.fullmatch(bg) else "#000000ff"),
            "", "[workarounds]", "discard_command_output = false",
            "", "[autostart]", "autostart_wf_shell = false", f"greeter = {client}",
@@ -46,7 +82,10 @@ def wayfire_ini(theme, keyboard, client):
         v = keyboard.get(key)
         if isinstance(v, str) and v and XKB.fullmatch(v):
             out.append(f"xkb_{key} = {v}")
-    outputs = section(theme, "display").get("outputs")
+    out += input_lines(theme)
+    if has_idle:
+        out += ["", "[idle]", f"dpms_timeout = {dpms}", "screensaver_timeout = -1"]
+    outputs = display.get("outputs")
     for o in outputs if isinstance(outputs, list) else []:
         if isinstance(o, dict) and isinstance(o.get("name"), str) and NAME.fullmatch(o["name"]):
             out += ["", f"[output:{o['name']}]"] + output_lines(o)
@@ -68,9 +107,16 @@ def system_keyboard(path):
 
 def pick_keyboard(theme, system):
     own = section(theme, "keyboard")
-    chosen = {k: v for k, v in (own if own.get("layout") else system).items() if k != "options"}
+    chosen = {k: v for k, v in (own if own.get("layout") else system).items() if k in ("layout", "model", "variant")}
+    opts = []
     if system.get("options"):
-        chosen["options"] = system["options"]
+        opts.append(system["options"])
+    sw = own.get("switch_option")
+    if isinstance(sw, str) and sw in ALLOWED_SWITCH_OPTIONS and "," in chosen.get("layout", ""):
+        if sw not in ",".join(opts).split(","):
+            opts.append(sw)
+    if opts:
+        chosen["options"] = ",".join(opts)
     return chosen
 
 

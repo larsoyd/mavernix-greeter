@@ -34,8 +34,8 @@ Item {
         width: menu.width + 16
         height: menu.height + 10
         radius: 5
-        color: "#f2f2f2"
-        border.color: "#40000000"
+        color: Theme.color(chooser.theme.colors.menu_bg) ?? "#f2f2f2"
+        border.color: Theme.color(chooser.theme.colors.menu_border) ?? "#40000000"
         z: 10
 
         Column {
@@ -48,13 +48,15 @@ Item {
                     width: Math.max(140, t.implicitWidth + 24)
                     height: t.implicitHeight + 6
                     radius: 3
-                    color: hover.containsMouse ? "#3875d7" : "transparent"
+                    color: hover.containsMouse ? (Theme.color(chooser.theme.colors.menu_highlight) ?? "#3875d7") : "transparent"
                     Text {
                         id: t
                         x: 12
                         anchors.verticalCenter: parent.verticalCenter
                         text: (modelData.id === Controller.sessionId ? "✓ " : "   ") + modelData.name
-                        color: hover.containsMouse ? "white" : "black"
+                        color: hover.containsMouse
+                             ? (Theme.color(chooser.theme.colors.menu_highlight_text) ?? "white")
+                             : (Theme.color(chooser.theme.colors.menu_text) ?? "black")
                         textFormat: Text.PlainText
                         font.family: chooser.theme.fonts.family
                         font.pixelSize: chooser.theme.fonts.label_size

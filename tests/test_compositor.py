@@ -66,6 +66,36 @@ class Ini(unittest.TestCase):
         c = self.build({"background": {"color2": "nope"}})
         self.assertEqual(c["core"]["background_color"], "\\#000000ff")
 
+    def test_idle_dpms_loads_idle_plugin_and_validates_range(self):
+        c = self.build({"display": {"idle_dpms_seconds": 300}})
+        self.assertEqual(c["core"]["plugins"].split(), ["autostart", "idle"])
+        self.assertEqual(c["idle"]["dpms_timeout"], "300")
+        self.assertEqual(c["idle"]["screensaver_timeout"], "-1")
+        for bad in (0, 10, 99999, "300", True):
+            c = self.build({"display": {"idle_dpms_seconds": bad}})
+            self.assertEqual(c["core"]["plugins"].split(), ["autostart"])
+            self.assertNotIn("idle", c.sections())
+
+    def test_input_preferences_validated_and_bad_values_dropped(self):
+        c = self.build({"input": {
+            "mouse_cursor_speed": 0.4, "touchpad_cursor_speed": -0.2, "mouse_scroll_speed": 1.5,
+            "mouse_accel_profile": "flat", "click_method": "clickfinger",
+            "tap_to_click": True, "natural_scroll": False, "left_handed_mode": True,
+            "kb_repeat_delay": 300, "kb_repeat_rate": 35,
+        }})
+        self.assertEqual(c["input"]["mouse_cursor_speed"], "0.4")
+        self.assertEqual(c["input"]["mouse_accel_profile"], "flat")
+        self.assertEqual(c["input"]["tap_to_click"], "true")
+        self.assertEqual(c["input"]["natural_scroll"], "false")
+        self.assertEqual(c["input"]["kb_repeat_delay"], "300")
+        self.assertEqual(c["input"]["kb_repeat_rate"], "35")
+        c_bad = self.build({"input": {
+            "mouse_cursor_speed": 5, "mouse_accel_profile": "evil\n[core]",
+            "tap_to_click": "yes", "kb_repeat_delay": 5, "kb_repeat_rate": 999,
+        }})
+        for key in ("mouse_cursor_speed", "mouse_accel_profile", "tap_to_click", "kb_repeat_delay", "kb_repeat_rate"):
+            self.assertNotIn(key, c_bad["input"])
+
 
 class Keyboard(unittest.TestCase):
     def test_x11_keymap_file(self):
@@ -87,6 +117,16 @@ class Keyboard(unittest.TestCase):
         self.assertEqual(k["options"], "terminate:ctrl_alt_bksp")
         k = compositor.pick_keyboard({"keyboard": {"layout": "de", "options": "srvrkeys:none"}}, {"layout": "no"})
         self.assertNotIn("options", k)
+
+    def test_allowlisted_switch_option_added_for_multiple_layouts(self):
+        k = compositor.pick_keyboard({"keyboard": {"layout": "no,us", "switch_option": "grp:ctrl_space_toggle"}},
+                                     {"layout": "no", "options": "terminate:ctrl_alt_bksp"})
+        self.assertEqual(k["options"], "terminate:ctrl_alt_bksp,grp:ctrl_space_toggle")
+        # Not allowlisted or single layout -> ignored
+        k2 = compositor.pick_keyboard({"keyboard": {"layout": "no,us", "switch_option": "srvrkeys:none"}}, {"layout": "no"})
+        self.assertNotIn("options", k2)
+        k3 = compositor.pick_keyboard({"keyboard": {"layout": "no", "switch_option": "grp:ctrl_space_toggle"}}, {"layout": "no"})
+        self.assertNotIn("options", k3)
 
 
 class Fonts(unittest.TestCase):

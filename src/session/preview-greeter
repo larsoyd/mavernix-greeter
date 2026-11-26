@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Launches mavernix-greeter in a safe, floating preview window inside the
+# user's running desktop session without touching greetd or live state.
+set -uo pipefail
+
+lib=${MAVERNIX_GREETER_LIBDIR:-/usr/lib/mavernix-greeter}
+share=${MAVERNIX_GREETER_DATADIR:-/usr/share/mavernix-greeter}
+state=${MAVERNIX_GREETER_STATEDIR:-/var/lib/mavernix-greeter}
+neutral=$share/themes/neutral
+
+# Prefer the user's latest exported inbox snapshot, then the installed system theme, then neutral.
+theme=$neutral
+if [[ -n "${1:-}" && -r "$1/theme.json" ]]; then
+  theme=$(readlink -f "$1")
+elif [[ -n "${USER:-}" && -r "$state/inbox/$USER/snapshot/theme.json" ]]; then
+  theme=$(readlink -f "$state/inbox/$USER/snapshot")
+elif [[ -r "$state/theme/current/theme.json" ]]; then
+  theme=$(readlink -f "$state/theme/current")
+fi
+
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/mavernix-greeter-preview.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+
+export MAVERNIX_GREETER_PREVIEW=1
+export MAVERNIX_GREETER_NO_FADE=1
+export MAVERNIX_GREETER_HELPER=$lib/helper
+export MAVERNIX_GREETER_THEME_DIR=$theme
+export QS_DISABLE_CRASH_HANDLER=1
+unset GREETD_SOCK MAVERNIX_GREETER_STATUS
+
+if timeout 10 "$lib/helper" fontconfig --theme-dir "$theme" --cache "$tmp/fontconfig" > "$tmp/fonts.conf" 2>/dev/null; then
+  export FONTCONFIG_FILE=$tmp/fonts.conf
+fi
+
+exec qs -p "$share/greeter"
