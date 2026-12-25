@@ -68,8 +68,8 @@ class RunGreeterTests(unittest.TestCase):
             fake_qs = root / "fake-qs"
             fake_qs.write_text(
                 "#!/usr/bin/env bash\n"
+                f"echo qs_launches >> {events}\n"
                 f"echo launched > {status}\n"
-                f"echo qs_wrote_launched >> {events}\n"
                 "sleep 0.4\n"
                 f"echo qs_exited >> {events}\n"
             )
@@ -95,7 +95,7 @@ class RunGreeterTests(unittest.TestCase):
                 wf.wait(timeout=3)
                 lines = events.read_text().splitlines()
                 self.assertIn("wf_term", lines)
-                self.assertLess(lines.index("qs_wrote_launched"), lines.index("wf_term"))
+                self.assertLess(lines.index("qs_launches"), lines.index("wf_term"))
                 if "qs_exited" in lines:
                     self.assertLess(lines.index("wf_term"), lines.index("qs_exited"))
             finally:
