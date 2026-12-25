@@ -118,8 +118,16 @@ stop_compositor() {
   kill -KILL "$wf" 2>/dev/null
 }
 
+# SECONDS only ticks on whole seconds and jumps when the clock is set
+read_uptime() {
+  read -r uptime_cs _ < /proc/uptime
+  uptime_cs=$((10#${uptime_cs/./}))
+}
+
 run_compositor() {
-  local t0=$SECONDS shown=0 seen
+  local t0 shown=0 seen uptime_cs
+  read_uptime
+  t0=$uptime_cs
   started=$(date +%s%N)
   : > "$run/status"
   # the compositor keeps this pid through exec, its clients need it to stop it
@@ -134,7 +142,7 @@ run_compositor() {
       if [[ $seen == shown || $seen == launched ]]; then
         shown=1
         break
-      elif (( SECONDS - t0 >= show_wait )) && console_active; then
+      elif read_uptime; (( uptime_cs - t0 >= show_wait * 100 )) && console_active; then
         log "compositor_try=$n result=not_shown waited_s=$show_wait"
         stop_compositor
       fi

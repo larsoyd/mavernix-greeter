@@ -1,5 +1,6 @@
 import os
 import pty
+import re
 import select
 import subprocess
 import tempfile
@@ -158,33 +159,47 @@ class VtCursorTests(unittest.TestCase):
                 os.close(master)
 
 
-class GreeterEnvironmentTests(unittest.TestCase):
-    def compositor_environment(self, **extra):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "rt").mkdir(mode=0o700)
-            (root / "lib").mkdir()
-            (root / "state" / "greeter").mkdir(parents=True)
-            seen = root / "seen"
-            compositor = root / "compositor"
-            compositor.write_text(f"#!/usr/bin/env bash\nenv -0 > {seen}\necho launched > \"$MAVERNIX_GREETER_STATUS\"\nsleep 0.2\n")
-            helper = root / "lib" / "helper"
-            helper.write_text("#!/usr/bin/env bash\n")
-            for script in (compositor, helper):
-                script.chmod(0o755)
-            env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(root / "rt"),
-                   "MAVERNIX_GREETER_LIBDIR": str(root / "lib"), "MAVERNIX_GREETER_DATADIR": str(ROOT / "data"),
-                   "MAVERNIX_GREETER_STATEDIR": str(root / "state"), "MAVERNIX_GREETER_COMPOSITOR": str(compositor),
-                   "MAVERNIX_GREETER_COMPOSITOR_TRIES": "1", "MAVERNIX_GREETER_FALLBACK": "/usr/bin/false", **extra}
-            result = subprocess.run([str(GREETER_SESSION)], env=env, capture_output=True, text=True, timeout=20)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            return dict(entry.split("=", 1) for entry in seen.read_text().split("\0") if entry)
+class GreeterSessionTests(unittest.TestCase):
+    def start(self, compositor_script, **extra):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        (root / "rt").mkdir(mode=0o700)
+        (root / "lib").mkdir()
+        (root / "state" / "greeter").mkdir(parents=True)
+        compositor, helper = root / "compositor", root / "lib" / "helper"
+        compositor.write_text(f"#!/usr/bin/env bash\n{compositor_script}")
+        helper.write_text("#!/usr/bin/env bash\n")
+        for script in (compositor, helper):
+            script.chmod(0o755)
+        env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(root / "rt"), "SEEN": str(root / "seen"),
+               "MAVERNIX_GREETER_LIBDIR": str(root / "lib"), "MAVERNIX_GREETER_DATADIR": str(ROOT / "data"),
+               "MAVERNIX_GREETER_STATEDIR": str(root / "state"), "MAVERNIX_GREETER_COMPOSITOR": str(compositor),
+               "MAVERNIX_GREETER_COMPOSITOR_TRIES": "1", "MAVERNIX_GREETER_FALLBACK": "/usr/bin/false", **extra}
+        proc = subprocess.Popen([str(GREETER_SESSION)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.addCleanup(proc.kill)
+        return proc, root / "seen"
 
     def test_qt_leaves_the_desktop_portal_alone(self):
         for given in ({}, {"QT_NO_XDG_DESKTOP_PORTAL": "0"}):
-            env = self.compositor_environment(**given)
+            proc, seen = self.start('env -0 > "$SEEN"\necho launched > "$MAVERNIX_GREETER_STATUS"\nsleep 0.2\n', **given)
+            _, err = proc.communicate(timeout=20)
+            self.assertEqual(proc.returncode, 0, err)
+            env = dict(entry.split("=", 1) for entry in seen.read_text().split("\0") if entry)
             self.assertIn("MAVERNIX_GREETER_WAYFIRE_PID", env)
             self.assertEqual(env.get("QT_NO_XDG_DESKTOP_PORTAL"), "1", given)
+
+    def test_a_compositor_gets_its_whole_wait_at_any_point_of_a_second(self):
+        runs = []
+        for quarter in range(4):
+            time.sleep((quarter / 4 - time.time()) % 1)
+            runs.append(self.start("exec sleep 30\n", MAVERNIX_GREETER_SHOW_WAIT="1")[0])
+        waited = []
+        for proc in runs:
+            _, err = proc.communicate(timeout=20)
+            self.assertIn("compositor_try=1 result=not_shown", err)
+            waited.append(int(re.search(r"compositor_exit=\d+ status=none ms=(\d+)", err)[1]))
+        self.assertGreaterEqual(min(waited), 950, waited)
 
 
 if __name__ == "__main__":
