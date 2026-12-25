@@ -158,5 +158,34 @@ class VtCursorTests(unittest.TestCase):
                 os.close(master)
 
 
+class GreeterEnvironmentTests(unittest.TestCase):
+    def compositor_environment(self, **extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "rt").mkdir(mode=0o700)
+            (root / "lib").mkdir()
+            (root / "state" / "greeter").mkdir(parents=True)
+            seen = root / "seen"
+            compositor = root / "compositor"
+            compositor.write_text(f"#!/usr/bin/env bash\nenv -0 > {seen}\necho launched > \"$MAVERNIX_GREETER_STATUS\"\nsleep 0.2\n")
+            helper = root / "lib" / "helper"
+            helper.write_text("#!/usr/bin/env bash\n")
+            for script in (compositor, helper):
+                script.chmod(0o755)
+            env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": str(root / "rt"),
+                   "MAVERNIX_GREETER_LIBDIR": str(root / "lib"), "MAVERNIX_GREETER_DATADIR": str(ROOT / "data"),
+                   "MAVERNIX_GREETER_STATEDIR": str(root / "state"), "MAVERNIX_GREETER_COMPOSITOR": str(compositor),
+                   "MAVERNIX_GREETER_COMPOSITOR_TRIES": "1", "MAVERNIX_GREETER_FALLBACK": "/usr/bin/false", **extra}
+            result = subprocess.run([str(GREETER_SESSION)], env=env, capture_output=True, text=True, timeout=20)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return dict(entry.split("=", 1) for entry in seen.read_text().split("\0") if entry)
+
+    def test_qt_leaves_the_desktop_portal_alone(self):
+        for given in ({}, {"QT_NO_XDG_DESKTOP_PORTAL": "0"}):
+            env = self.compositor_environment(**given)
+            self.assertIn("MAVERNIX_GREETER_WAYFIRE_PID", env)
+            self.assertEqual(env.get("QT_NO_XDG_DESKTOP_PORTAL"), "1", given)
+
+
 if __name__ == "__main__":
     unittest.main()
